@@ -191,14 +191,17 @@ fn main() {
         .into_any()
         .downcast::<modules::overrepresented_seqs::OverRepresentedData>()
         .expect("cast OverRepresentedData");
-
     let adapter_content = values
-        //.remove(0)
-        .pop()
-        .unwrap()
+        .remove(0)
+        // .pop()
+        // .unwrap()
         .into_any()
         .downcast::<modules::adapter_content::AdapterContentData>()
         .expect("cast AdapterContentData");
+
+    let sequence_duplication_levels =
+        modules::duplication_level::DuplicationLevel::from(*over_represented_sequences.clone());
+    let sequence_duplication_levels = Box::new(sequence_duplication_levels);
 
     let limits = load_limits(cli.limits).expect("limits");
     let mut modules = [
@@ -209,6 +212,7 @@ fn main() {
         per_sequence_gc_content as Box<dyn modules::QCModule>,
         per_base_n_content as Box<dyn modules::QCModule>,
         sequence_length_distribution as Box<dyn modules::QCModule>,
+        sequence_duplication_levels as Box<dyn modules::QCModule>,
         over_represented_sequences as Box<dyn modules::QCModule>,
         adapter_content as Box<dyn modules::QCModule>,
     ];

@@ -154,7 +154,7 @@ impl QCModule for LengthDistribution {
     fn ignore_in_report(&self) -> bool {
         self.distribution.as_ref().unwrap().ignored
     }
-    // BasicStats never raises error or warning
+
     fn raises_error(&self) -> bool {
         let threshold = self.distribution.as_ref().unwrap().error_threshold;
         if threshold == 0.0 {

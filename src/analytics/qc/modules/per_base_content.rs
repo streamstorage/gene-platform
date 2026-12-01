@@ -101,7 +101,7 @@ impl QCModule for SequenceContent {
     fn ignore_in_report(&self) -> bool {
         self.data.as_ref().unwrap().ignored
     }
-    // BasicStats never raises error or warning
+
     fn raises_error(&self) -> bool {
         let data = self.data.as_ref().unwrap();
 

@@ -140,7 +140,7 @@ impl QCModule for QualityScores {
     fn ignore_in_report(&self) -> bool {
         self.data.as_ref().unwrap().ignored || !self.has_data
     }
-    // BasicStats never raises error or warning
+
     fn raises_error(&self) -> bool {
         self.data
             .as_ref()

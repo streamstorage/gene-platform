@@ -157,7 +157,7 @@ impl QCModule for PerBaseQualityCounts {
         // Ignore if configured to ignore or no quality data
         self.calc_data.as_ref().unwrap().ignored || self.quality_counts.is_empty()
     }
-    // BasicStats never raises error or warning
+
     fn raises_error(&self) -> bool {
         let data = self.calc_data.as_ref().unwrap();
         for i in 0..data.lower_quartile.len() {

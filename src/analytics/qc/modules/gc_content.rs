@@ -211,7 +211,7 @@ impl QCModule for GCContent {
     fn ignore_in_report(&self) -> bool {
         self.distribution.as_ref().unwrap().ignored
     }
-    // BasicStats never raises error or warning
+
     fn raises_error(&self) -> bool {
         let distribution = self.distribution.as_ref().unwrap();
         distribution.deviation_percent > distribution.error_threshold

@@ -94,7 +94,7 @@ impl QCModule for NContent {
     fn ignore_in_report(&self) -> bool {
         self.data.as_ref().unwrap().ignored
     }
-    // BasicStats never raises error or warning
+
     fn raises_error(&self) -> bool {
         let data = self.data.as_ref().unwrap();
         data.percentages.iter().any(|&p| p > data.error_threshold)

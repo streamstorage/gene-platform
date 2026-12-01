@@ -7,7 +7,7 @@ use dashmap::DashMap;
 use std::fmt::Write;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Maximum number of unique sequences to track
 const OBSERVATION_CUTOFF: usize = 100_000;
@@ -15,11 +15,14 @@ const OBSERVATION_CUTOFF: usize = 100_000;
 #[derive(Clone)]
 pub struct OverRepresentedData {
     /// Map of truncated sequence -> count
-    sequences: Arc<DashMap<String, u64>>,
+    pub(crate) sequences: Arc<DashMap<String, u64>>,
     /// Maximum 100000 unique sequences tracked
     unique_sequence_count: Arc<AtomicUsize>,
+    frozen: Arc<AtomicBool>,
     /// Total number of sequences processed
-    count: u64,
+    pub(crate) count: u64,
+    /// Total count at the point where we reached the unique sequence limit
+    pub(crate) count_at_unique_limit: u64,
 
     contaminants: Vec<Contaminant>,
     computed: Option<ComputedData>,
@@ -30,7 +33,9 @@ impl OverRepresentedData {
         Self {
             sequences: Arc::new(DashMap::new()),
             unique_sequence_count: Arc::new(AtomicUsize::new(0)),
+            frozen: Arc::new(AtomicBool::new(false)),
             count: 0,
+            count_at_unique_limit: 0,
             contaminants,
             computed: None,
         }
@@ -44,7 +49,9 @@ impl std::ops::Add for OverRepresentedData {
         Self {
             sequences: self.sequences,
             unique_sequence_count: self.unique_sequence_count,
+            frozen: self.frozen,
             count: self.count + rhs.count,
+            count_at_unique_limit: self.count_at_unique_limit + rhs.count_at_unique_limit,
             contaminants: self.contaminants,
             computed: None,
         }
@@ -320,7 +327,7 @@ impl QCModule for OverRepresentedData {
     fn ignore_in_report(&self) -> bool {
         self.computed.as_ref().unwrap().ignored
     }
-    // BasicStats never raises error or warning
+
     fn raises_error(&self) -> bool {
         let computed = self.computed.as_ref().unwrap();
         computed
@@ -376,7 +383,6 @@ impl QCModule for OverRepresentedData {
 #[derive(Clone)]
 pub struct OverrepresentedSequences {
     data: OverRepresentedData,
-    frozen: bool,
 
     dup_length: usize,
 }
@@ -389,7 +395,6 @@ impl OverrepresentedSequences {
             .collect();
         Self {
             data: OverRepresentedData::new(contaminants),
-            frozen: false,
             dup_length,
         }
     }
@@ -421,17 +426,21 @@ impl Process for OverrepresentedSequences {
             .to_string();
 
         let entry = self.data.sequences.entry(seq).and_modify(|v| *v += 1);
-        if !self.frozen {
+        // TODO:
+        // may not strictly cutoff due to currency
+        // but does not impact too much
+        if !self.data.frozen.load(Ordering::Relaxed) {
             entry.or_insert_with(|| {
                 let v = self
                     .data
                     .unique_sequence_count
                     .fetch_add(1, Ordering::Relaxed);
                 if (v + 1) >= OBSERVATION_CUTOFF {
-                    self.frozen = true
+                    self.data.frozen.store(true, Ordering::Relaxed);
                 }
                 1
             });
+            self.data.count_at_unique_limit = self.data.count;
         }
     }
 

@@ -263,7 +263,7 @@ impl QCModule for AdapterContentData {
     fn ignore_in_report(&self) -> bool {
         self.computed.as_ref().unwrap().ignored
     }
-    // BasicStats never raises error or warning
+
     fn raises_error(&self) -> bool {
         let computed = self.computed.as_ref().unwrap();
         computed.enrichments.iter().any(|enrichments| {

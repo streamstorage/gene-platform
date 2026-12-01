@@ -70,6 +70,8 @@ fn parse_threads(value: &str) -> Result<usize, String> {
 }
 
 fn main() {
+    env_logger::init_from_env(env_logger::Env::new().default_filter_or("info"));
+
     let cli = Cli::parse();
 
     let total_threads = cli.threads.unwrap_or_else(available_parallelism).max(1);

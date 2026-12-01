@@ -151,7 +151,6 @@ impl AdapterContentData {
             .iter()
             .any(|(_, seq)| seq.len() != longest_adapter)
         {
-            //TODO: support logger
             log::warn!(
                 "[Warning] You are using adapter sequences with different lengths. Matches will only be reported up to the position where the longest adapter could match. Matches to shorter adapters at the end of sequences will not be recorded."
             );

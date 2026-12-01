@@ -31,7 +31,6 @@ impl QualityCount {
             // Java throws ArrayIndexOutOfBoundsException here; clamp to the last
             // slot so a corrupt quality char doesn't abort the run.
             idx = self.actual_counts.len() - 1;
-            // TODO: support logger
             log::warn!(
                 "Warning: quality character '{}' (ASCII {}) exceeds maximum {}; clamping",
                 quality_char as char,

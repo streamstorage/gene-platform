@@ -220,7 +220,6 @@ impl Process for PerSequenceQualityScores {
             // never reaches this, so byte-identical output is unaffected.
             let slot = (average_quality as usize).min(MAX_QUALITY_SCORE - 1);
             if slot != average_quality as usize {
-                // TODO: support logger
                 log::warn!(
                     "Warning: mean quality {} exceeds maximum {}; clamping",
                     average_quality,

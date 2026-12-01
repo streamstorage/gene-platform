@@ -1,6 +1,6 @@
 use clap::Parser;
 use gene_platform::analytics::config::Config;
-use gene_platform::analytics::qc::config::{load_adapters, load_limits};
+use gene_platform::analytics::qc::config::{load_adapters, load_contaminants, load_limits};
 use gene_platform::analytics::qc::{modules, report};
 use gene_platform::analytics::runner;
 use gene_platform::analytics::sequence::{Process, erase_process, strip_extensions};
@@ -98,6 +98,7 @@ fn main() {
     let start = Instant::now();
 
     let adapters = load_adapters(cli.adapters).expect("adapters");
+    let contaminants = load_contaminants(cli.contaminants).expect("contaminants");
     let processers = vec![
         erase_process(Box::new(modules::basic_stats::BasicStatistics::default())
             as Box<dyn Process<Value = modules::basic_stats::StatisticsCounters>>),
@@ -123,6 +124,15 @@ fn main() {
             Box::new(modules::length_distribution::SequenceLengthDistribution::default())
                 as Box<dyn Process<Value = modules::length_distribution::LengthDistribution>>,
         ),
+        erase_process(Box::new(
+            modules::overrepresented_seqs::OverrepresentedSequences::new(
+                cli.dup_length,
+                &contaminants,
+            ),
+        )
+            as Box<
+                dyn Process<Value = modules::overrepresented_seqs::OverRepresentedData>,
+            >),
         erase_process(
             Box::new(modules::adapter_content::AdapterContent::new(&adapters))
                 as Box<dyn Process<Value = modules::adapter_content::AdapterContentData>>,
@@ -176,9 +186,16 @@ fn main() {
         .into_any()
         .downcast::<modules::length_distribution::LengthDistribution>()
         .expect("cast LengthDistribution");
+    let over_represented_sequences = values
+        .remove(0)
+        .into_any()
+        .downcast::<modules::overrepresented_seqs::OverRepresentedData>()
+        .expect("cast OverRepresentedData");
 
     let adapter_content = values
-        .remove(0)
+        //.remove(0)
+        .pop()
+        .unwrap()
         .into_any()
         .downcast::<modules::adapter_content::AdapterContentData>()
         .expect("cast AdapterContentData");
@@ -192,6 +209,7 @@ fn main() {
         per_sequence_gc_content as Box<dyn modules::QCModule>,
         per_base_n_content as Box<dyn modules::QCModule>,
         sequence_length_distribution as Box<dyn modules::QCModule>,
+        over_represented_sequences as Box<dyn modules::QCModule>,
         adapter_content as Box<dyn modules::QCModule>,
     ];
     for module in modules.iter_mut() {

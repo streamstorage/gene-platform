@@ -1,52 +1,64 @@
 use super::super::super::sequence::{Process, Sequence};
 use super::super::config::{Limits, LimitsExt};
-use super::super::report::charts::CHART_WIDTH;
-use super::super::report::charts::line_graph::{LineGraphData, render_line_graph};
+use super::super::format::java_format_double;
+use super::super::java_hashmap;
 use super::QCModule;
-use std::collections::HashMap;
+use dashmap::DashMap;
+use std::fmt::Write;
 use std::io;
-use std::sync::{LazyLock, Mutex};
-
-static DATA: LazyLock<Mutex<OverRepresentedData>> = LazyLock::new(|| {
-    Mutex::new(OverRepresentedData::default())
-});
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Maximum number of unique sequences to track
 const OBSERVATION_CUTOFF: usize = 100_000;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct OverRepresentedData {
     /// Map of truncated sequence -> count
-    pub sequences: HashMap<String, u64>,
-    /// Total number of sequences processed
-    pub count: u64,
-    /// Total count at the point where we reached the unique sequence limit
-    pub count_at_unique_limit: u64,
-
+    sequences: Arc<DashMap<String, u64>>,
     /// Maximum 100000 unique sequences tracked
-    unique_sequence_count: usize,
-    frozen: bool,
+    unique_sequence_count: Arc<AtomicUsize>,
+    /// Total number of sequences processed
+    count: u64,
+
+    contaminants: Vec<Contaminant>,
+    computed: Option<ComputedData>,
+}
+
+impl OverRepresentedData {
+    fn new(contaminants: Vec<Contaminant>) -> Self {
+        Self {
+            sequences: Arc::new(DashMap::new()),
+            unique_sequence_count: Arc::new(AtomicUsize::new(0)),
+            count: 0,
+            contaminants,
+            computed: None,
+        }
+    }
 }
 
 impl std::ops::Add for OverRepresentedData {
     type Output = Self;
 
-    fn add(self, _rhs: Self) -> Self {
-        unreachable!("cannot be in parallel")
+    fn add(self, rhs: Self) -> Self {
+        Self {
+            sequences: self.sequences,
+            unique_sequence_count: self.unique_sequence_count,
+            count: self.count + rhs.count,
+            contaminants: self.contaminants,
+            computed: None,
+        }
     }
 }
 
 impl std::fmt::Display for OverRepresentedData {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(
-            f,
-            "count: {},  count_at_unique_limit {}",
-            self.count, self.count_at_unique_limit
-        )
+        write!(f, "not yet implemented")
     }
 }
 
 /// Result of contaminant matching for an overrepresented sequence.
+#[derive(Clone)]
 struct ContaminantHit {
     name: String,
     length: usize,
@@ -80,6 +92,7 @@ impl std::fmt::Display for ContaminantHit {
 }
 
 /// A single overrepresented sequence entry for reporting.
+#[derive(Clone)]
 struct OverrepresentedSeq {
     seq: String,
     count: u64,
@@ -164,10 +177,10 @@ impl Contaminant {
         let max_offset = cb.len() as isize - 20;
 
         for offset in min_offset..max_offset {
-            if let Some(hit) = Self::find_match_at_offset(ca, cb, offset, name) {
-                if hit.is_better_than(&best_hit) {
-                    best_hit = Some(hit);
-                }
+            if let Some(hit) = Self::find_match_at_offset(ca, cb, offset, name)
+                && hit.is_better_than(&best_hit)
+            {
+                best_hit = Some(hit);
             }
         }
         best_hit
@@ -251,105 +264,121 @@ fn find_contaminant_hit(query: &str, contaminants: &[Contaminant]) -> Option<Con
     let mut best_hit: Option<ContaminantHit> = None;
 
     for contaminant in contaminants {
-        if let Some(hit) = contaminant.find_match(query) {
-            if hit.is_better_than(&best_hit) {
-                best_hit = Some(hit);
-            }
+        if let Some(hit) = contaminant.find_match(query)
+            && hit.is_better_than(&best_hit)
+        {
+            best_hit = Some(hit);
         }
     }
 
     best_hit
 }
 
-// impl QCModule for OverRepresentedData {
-//     fn name(&self) -> &str {
-//         "Overrepresented sequences"
-//     }
+impl QCModule for OverRepresentedData {
+    fn name(&self) -> &str {
+        "Overrepresented sequences"
+    }
 
-//     fn calc(&mut self, limits: &Limits) -> io::Result<()> {
-//         let warn_threshold = self.limits.threshold("overrepresented\twarn", 0.1);
+    fn calc(&mut self, limits: &Limits) -> io::Result<()> {
+        let warn_threshold = limits.threshold("overrepresented\twarn", 0.1);
 
-//         // Use into_inner on PoisonError to recover the guard even after a panic in
-//         // another module -- losing the analysis is worse than using slightly stale data.
-//         let data = self.shared_data.lock().unwrap_or_else(|e| e.into_inner());
-//         let total_count = data.count;
+        let total_count = self.count;
 
-//         let mut keepers: Vec<OverrepresentedSeq> = Vec::new();
+        let mut keepers: Vec<OverrepresentedSeq> = Vec::new();
 
-//         for (seq, &count) in &data.sequences {
-//             let percentage = (count as f64 / total_count as f64) * 100.0;
-//             if percentage > warn_threshold {
-//                 let hit = find_contaminant_hit(seq, &self.contaminants);
-//                 keepers.push(OverrepresentedSeq {
-//                     seq: seq.clone(),
-//                     count,
-//                     percentage,
-//                     contaminant_hit: hit,
-//                 });
-//             }
-//         }
+        for entry in self.sequences.iter() {
+            let seq = entry.key();
+            let count = *entry.value();
+            let percentage = (count as f64 / total_count as f64) * 100.0;
+            if percentage > warn_threshold {
+                let hit = find_contaminant_hit(seq, &self.contaminants);
+                keepers.push(OverrepresentedSeq {
+                    seq: seq.clone(),
+                    count,
+                    percentage,
+                    contaminant_hit: hit,
+                });
+            }
+        }
 
-//         // JAVA COMPAT: Java's stable sort by count leaves ties in `HashMap<String, Long>` order.
-//         let capacity = java_hashmap::table_capacity(data.sequences.len());
-//         keepers.sort_by_cached_key(|k| {
-//             let bucket = java_hashmap::bucket(java_hashmap::string_hash(&k.seq), capacity);
-//             (std::cmp::Reverse(k.count), bucket, k.seq.clone())
-//         });
+        // JAVA COMPAT: Java's stable sort by count leaves ties in `HashMap<String, Long>` order.
+        let capacity = java_hashmap::table_capacity(self.sequences.len());
+        keepers.sort_by_cached_key(|k| {
+            let bucket = java_hashmap::bucket(java_hashmap::string_hash(&k.seq), capacity);
+            (std::cmp::Reverse(k.count), bucket, k.seq.clone())
+        });
 
-//         Ok(())
-//     }
+        self.computed = Some(ComputedData {
+            keepers,
+            error_threshold: limits.threshold("overrepresented\terror", 1.0),
+            ignored: limits.is_ignored("overrepresented"),
+        });
 
-//     fn ignore_in_report(&self) -> bool {
-//         self.data.as_ref().unwrap().ignored || !self.has_data
-//     }
-//     // BasicStats never raises error or warning
-//     fn raises_error(&self) -> bool {
-//         self.data
-//             .as_ref()
-//             .is_some_and(|data| (data.most_frequent_score as f64) <= data.error_threshold)
-//     }
+        Ok(())
+    }
 
-//     fn raises_warning(&self) -> bool {
-//         self.data
-//             .as_ref()
-//             .is_some_and(|data| (data.most_frequent_score as f64) <= data.warn_threshold)
-//     }
+    fn ignore_in_report(&self) -> bool {
+        self.computed.as_ref().unwrap().ignored
+    }
+    // BasicStats never raises error or warning
+    fn raises_error(&self) -> bool {
+        let computed = self.computed.as_ref().unwrap();
+        computed
+            .keepers
+            .first()
+            .is_some_and(|s| s.percentage > computed.error_threshold)
+    }
 
-//     fn content_chart(&self) -> Option<(&str, String)> {
-//         let data = self.data.clone()?;
-//         let max_count = data
-//             .quality_distribution
-//             .iter()
-//             .cloned()
-//             .fold(0.0_f64, f64::max);
-//         // Java passes raw max to LineGraph (no ceil rounding)
-//         let max_y = max_count;
+    fn raises_warning(&self) -> bool {
+        let computed = self.computed.as_ref().unwrap();
+        // Any overrepresented sequence triggers a warning
+        !computed.keepers.is_empty()
+    }
 
-//         let x_categories: Vec<String> =
-//             data.x_categories.iter().map(|v| format!("{}", v)).collect();
+    fn content_msg(&self) -> Option<String> {
+        let computed = self.computed.as_ref().unwrap();
+        if computed.keepers.is_empty() {
+            Some("No overrepresented sequences".to_string())
+        } else {
+            None
+        }
+    }
 
-//         let svg = render_line_graph(&LineGraphData {
-//             width: CHART_WIDTH,
-//             data: vec![data.quality_distribution],
-//             min_y: 0.0,
-//             max_y,
-//             // These labels match the Java constructor call
-//             x_label: "Mean Sequence Quality (Phred Score)".to_string(),
-//             series_names: vec!["Average Quality per read".to_string()],
-//             x_categories,
-//             title: "Quality score distribution over all sequences".to_string(),
-//         });
+    fn content_table(&self) -> Option<String> {
+        let computed = self.computed.as_ref().unwrap();
+        if computed.keepers.is_empty() {
+            return None;
+        }
+        let mut writer = String::new();
+        let _ = writeln!(writer, "#Sequence\tCount\tPercentage\tPossible Source");
 
-//         Some(("Per Sequence quality graph", svg))
-//     }
-// }
+        for s in &computed.keepers {
+            let source = match &s.contaminant_hit {
+                Some(hit) => hit.to_string(),
+                None => "No Hit".to_string(),
+            };
+            // JAVA COMPAT: Math.round(p * 100.0) / 100.0, then Double.toString(),
+            // so "0.5" not "0.50". f64::round matches Math.round for positives.
+            let _ = writeln!(
+                writer,
+                "{}\t{}\t{}\t{}",
+                s.seq,
+                s.count,
+                java_format_double((s.percentage * 100.0).round() / 100.0),
+                source
+            );
+        }
+
+        Some(writer)
+    }
+}
 
 #[derive(Clone)]
 pub struct OverrepresentedSequences {
-    // data: OverRepresentedData,
+    data: OverRepresentedData,
+    frozen: bool,
 
     dup_length: usize,
-    contaminants: Vec<Contaminant>,
 }
 
 impl OverrepresentedSequences {
@@ -359,11 +388,9 @@ impl OverrepresentedSequences {
             .map(|(name, seq)| Contaminant::new(name, seq))
             .collect();
         Self {
-            // data: OverRepresentedData::default(),
-            // unique_sequence_count: 0,
-            // frozen: false,
+            data: OverRepresentedData::new(contaminants),
+            frozen: false,
             dup_length,
-            contaminants,
         }
     }
 }
@@ -376,6 +403,8 @@ impl Process for OverrepresentedSequences {
     }
 
     fn process(&mut self, sequence: &Sequence) {
+        self.data.count += 1;
+
         // Truncate sequence to dup_length or 50bp if longer than 50
         // Safety: sequence bytes are ASCII (uppercased in Sequence::new), so slicing is valid UTF-8
         let seq_bytes = &sequence.sequence;
@@ -387,28 +416,33 @@ impl Process for OverrepresentedSequences {
         } else {
             seq_bytes.len()
         };
-        let seq = std::str::from_utf8(&seq_bytes[..truncate_len]).unwrap_or("");
+        let seq = std::str::from_utf8(&seq_bytes[..truncate_len])
+            .unwrap_or("")
+            .to_string();
 
-        let mut data = DATA.lock().unwrap();
-        data.count += 1;
-
-        if let Some(count) = data.sequences.get_mut(seq) {
-            *count += 1;
-            // Keep updating countAtUniqueLimit while not frozen
-            if !data.frozen {
-                data.count_at_unique_limit = data.count;
-            }
-        } else if !data.frozen {
-            data.sequences.insert(seq.to_string(), 1);
-            data.unique_sequence_count += 1;
-            data.count_at_unique_limit = data.count;
-            if data.unique_sequence_count == OBSERVATION_CUTOFF {
-                data.frozen = true;
-            }
+        let entry = self.data.sequences.entry(seq).and_modify(|v| *v += 1);
+        if !self.frozen {
+            entry.or_insert_with(|| {
+                let v = self
+                    .data
+                    .unique_sequence_count
+                    .fetch_add(1, Ordering::Relaxed);
+                if (v + 1) >= OBSERVATION_CUTOFF {
+                    self.frozen = true
+                }
+                1
+            });
         }
     }
 
     fn ref_into(&self) -> Self::Value {
-        DATA.lock().unwrap().clone()
+        self.data.clone()
     }
+}
+
+#[derive(Clone)]
+struct ComputedData {
+    keepers: Vec<OverrepresentedSeq>,
+    error_threshold: f64,
+    ignored: bool,
 }

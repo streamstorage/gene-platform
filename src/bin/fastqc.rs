@@ -107,6 +107,10 @@ fn main() {
                 as Box<dyn Process<Value = modules::per_base_quality::PerBaseQualityCounts>>,
         ),
         erase_process(
+            Box::new(modules::per_tile_quality::PerTileSequenceQuality::default())
+                as Box<dyn Process<Value = modules::per_tile_quality::PerTileQualityScores>>,
+        ),
+        erase_process(
             Box::new(modules::per_sequence_quality::PerSequenceQualityScores::default())
                 as Box<dyn Process<Value = modules::per_sequence_quality::QualityScores>>,
         ),
@@ -161,6 +165,11 @@ fn main() {
         .into_any()
         .downcast::<modules::per_base_quality::PerBaseQualityCounts>()
         .expect("cast PerBaseQualityCounts");
+    let per_tile_sequence_quality = values
+        .remove(0)
+        .into_any()
+        .downcast::<modules::per_tile_quality::PerTileQualityScores>()
+        .expect("cast PerTileQualityScores");
     let per_sequence_quality_scores = values
         .remove(0)
         .into_any()
@@ -193,8 +202,6 @@ fn main() {
         .expect("cast OverRepresentedData");
     let adapter_content = values
         .remove(0)
-        // .pop()
-        // .unwrap()
         .into_any()
         .downcast::<modules::adapter_content::AdapterContentData>()
         .expect("cast AdapterContentData");
@@ -207,6 +214,7 @@ fn main() {
     let mut modules = [
         basic_statistics as Box<dyn modules::QCModule>,
         per_base_sequence_quality as Box<dyn modules::QCModule>,
+        per_tile_sequence_quality as Box<dyn modules::QCModule>,
         per_sequence_quality_scores as Box<dyn modules::QCModule>,
         per_base_sequence_count as Box<dyn modules::QCModule>,
         per_sequence_gc_content as Box<dyn modules::QCModule>,

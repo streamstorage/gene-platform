@@ -45,7 +45,7 @@ impl std::ops::Add for PerTileQualityScores {
         Self {
             per_tile_quality_counts: self.per_tile_quality_counts,
             current_length: self.current_length,
-            ignore_in_report: self.ignore_in_report && rhs.ignore_in_report,
+            ignore_in_report: self.ignore_in_report || rhs.ignore_in_report,
             data: None,
         }
     }

@@ -8,6 +8,7 @@ pub mod overrepresented_seqs; // 8  4
 pub mod per_base_content; // 3  9
 pub mod per_base_quality; // 1  10
 pub mod per_sequence_quality; // 2  1
+pub mod per_tile_quality; // 1.5  1
 
 use super::config::Limits;
 

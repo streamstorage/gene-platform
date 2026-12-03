@@ -2,6 +2,8 @@ use clap::Parser;
 use gene_platform::utils::available_parallelism;
 use rapidgzip_core::{Decoder, IndexOptions};
 use std::fs::File;
+use std::io::{self, Error, ErrorKind};
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -12,6 +14,10 @@ struct Cli {
     /// Total thread budget for the run [default: available CPUs].
     #[arg(short, long, value_name = "N", value_parser = parse_threads)]
     threads: Option<usize>,
+
+    /// Specify the output rapidgzip-core index file. By default, it would be put alongside of fastq.gz file, with name of fastq.rgzidx.
+    #[arg(short, long, value_name = "FILE")]
+    output: Option<PathBuf>,
 
     /// Input file (one fastq.gz file).
     #[arg(required = true)]
@@ -26,7 +32,7 @@ fn parse_threads(value: &str) -> Result<usize, String> {
     }
 }
 
-fn main() {
+fn main() -> io::Result<()> {
     let cli = Cli::parse();
 
     let total_threads = cli.threads.unwrap_or_else(available_parallelism).max(1);
@@ -36,28 +42,42 @@ fn main() {
         .count_lines(true)
         .build()
         .expect("decoder");
-    let source = File::open(&cli.file).expect("file");
-    let name = cli.file.file_stem().expect("file name");
-    let folder = cli.file.parent().expect("file folder");
-    let mut index_file_name = std::ffi::OsString::new();
-    index_file_name.push(name);
-    index_file_name.push(".gzi");
-    let index_file_path = folder.join(index_file_name);
-    let mut index_file = File::create(index_file_path).expect("index file");
+    let source = File::open(&cli.file)?;
+    let name = cli
+        .file
+        .file_stem()
+        .ok_or_else(|| Error::new(ErrorKind::InvalidFilename, "Invalid input file"))?;
+    let index_file_path = if let Some(path) = cli.output {
+        path
+    } else {
+        let folder = cli
+            .file
+            .parent()
+            .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "Invalid input file folder"))?;
+        let mut index_file_name = std::ffi::OsString::new();
+        index_file_name.push(name);
+        index_file_name.push(".rgzidx");
+        folder.join(index_file_name)
+    };
+    let mut index_file = File::create(index_file_path)?;
 
     let start = Instant::now();
 
+    let opts = IndexOptions {
+        checkpoint_spacing: NonZeroU64::new(64 * 1024 * 1024).unwrap(),
+        ..IndexOptions::default()
+    };
     let report = decoder
-        .decode_with_index(&source, &mut std::io::sink(), IndexOptions::default())
-        .expect("report");
+        .decode_with_index(&source, &mut std::io::sink(), opts)
+        .map_err(|e| Error::new(ErrorKind::Interrupted, e))?;
 
     report
         .index
         .write_native(&mut index_file)
-        .expect("write index");
+        .map_err(Error::other)?;
     println!(
-        "total line: {}",
-        report.index.total_line_count().unwrap_or(0)
+        "total lines: {}",
+        report.index.total_line_count().unwrap_or(0),
     );
 
     let duration = start.elapsed();
@@ -65,4 +85,6 @@ fn main() {
     let minutes = total_secs / 60;
     let seconds = total_secs % 60;
     println!("elapsed time: {:02}:{:02}", minutes, seconds);
+
+    Ok(())
 }

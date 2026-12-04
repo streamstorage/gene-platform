@@ -69,7 +69,7 @@ pub fn run(
     let num_processors = config.threads.saturating_sub(background_threads);
 
     log::info!("Sequence file readers: {}", seq_files.len());
-    log::info!("number of gzip background threads: {}", background_threads);
+    log::info!("Number of gzip background threads: {}", background_threads);
 
     if num_processors == 0 {
         return Err(io::Error::new(

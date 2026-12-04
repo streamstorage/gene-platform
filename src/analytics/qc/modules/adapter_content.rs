@@ -1,6 +1,7 @@
 use super::super::super::sequence::{Process, Sequence};
 use super::super::base_group::BaseGroup;
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::report::charts::line_graph::{LineGraphData, render_line_graph};
 use super::super::report::charts::scaled_chart_width;
 use super::QCModule;
@@ -152,7 +153,7 @@ impl AdapterContentData {
             .any(|(_, seq)| seq.len() != longest_adapter)
         {
             log::warn!(
-                "[Warning] You are using adapter sequences with different lengths. Matches will only be reported up to the position where the longest adapter could match. Matches to shorter adapters at the end of sequences will not be recorded."
+                "You are using adapter sequences with different lengths. Matches will only be reported up to the position where the longest adapter could match. Matches to shorter adapters at the end of sequences will not be recorded."
             );
         }
 
@@ -306,6 +307,36 @@ impl QCModule for AdapterContentData {
             title: "% Adapter".to_string(),
         });
         Some(("Adapter graph", svg))
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let computed = self.computed.clone().unwrap();
+
+        if self.reads_too_short() {
+            return Ok(());
+        }
+
+        // Header line with Position tab and all adapter names
+        write!(writer, "#Position")?;
+        for adapter in &self.adapters {
+            write!(writer, "\t{}", adapter.name)?;
+        }
+        writeln!(writer)?;
+
+        // One row per base group, columns are Position then each adapter's enrichment
+        for (row, x_label) in computed.x_labels.iter().enumerate() {
+            write!(writer, "{}", x_label)?;
+            for a in 0..self.adapters.len() {
+                write!(
+                    writer,
+                    "\t{}",
+                    java_format_double(computed.enrichments[a][row])
+                )?;
+            }
+            writeln!(writer)?;
+        }
+
+        Ok(())
     }
 }
 

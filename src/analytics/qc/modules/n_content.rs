@@ -1,6 +1,7 @@
 use super::super::super::sequence::{BASE_INDEX, IDX_N, Process, Sequence};
 use super::super::base_group::BaseGroup;
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::report::charts::line_graph::{LineGraphData, render_line_graph};
 use super::super::report::charts::scaled_chart_width;
 use super::QCModule;
@@ -115,6 +116,24 @@ impl QCModule for NContent {
         });
 
         Some(("N content graph", svg))
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let data = self.data.clone().unwrap();
+
+        // Header matches Java's makeReport
+        writeln!(writer, "#Base\tN-Count")?;
+
+        for i in 0..data.x_categories.len() {
+            writeln!(
+                writer,
+                "{}\t{}",
+                data.x_categories[i],
+                java_format_double(data.percentages[i]),
+            )?;
+        }
+
+        Ok(())
     }
 }
 

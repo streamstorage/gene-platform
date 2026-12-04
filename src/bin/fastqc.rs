@@ -5,13 +5,20 @@ use gene_platform::analytics::qc::{modules, report};
 use gene_platform::analytics::runner;
 use gene_platform::analytics::sequence::{Process, erase_process, strip_extensions};
 use gene_platform::utils::available_parallelism;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 /// fastqc - A high throughput sequence QC analysis tool
 #[derive(Parser, Debug)]
 #[command(name = "fastqc", version, about)]
 struct Cli {
+    /// Create report files in the specified output directory.
+    /// The directory must already exist.
+    #[arg(short, long, value_name = "DIR")]
+    outdir: Option<PathBuf>,
+
     /// Total thread budget for the run [default: available CPUs ].
     #[arg(short, long, value_name = "N", value_parser = parse_threads)]
     threads: Option<usize>,
@@ -83,12 +90,23 @@ fn main() {
     if let Some(ref threads) = cli.decompress_threads
         && total_threads <= *threads
     {
-        eprintln!("threads should be above decompress_threads.");
+        log::error!("Threads should be above decompress_threads.");
         return;
     }
 
     if cli.ratio <= 0. {
-        eprintln!("radio should be above 0.");
+        log::error!("Radio should be above 0.");
+        return;
+    }
+
+    // Validate output directory exists if specified
+    if let Some(ref dir) = cli.outdir
+        && !dir.is_dir()
+    {
+        log::error!(
+            "Output directory '{}' does not exist or is not a directory",
+            dir.display()
+        );
         return;
     }
 
@@ -154,10 +172,11 @@ fn main() {
         .expect("file name")
         .to_string_lossy()
         .into_owned();
-    let file_folder = cli.file.parent().expect("file folder");
+    let output_dir = cli
+        .outdir
+        .clone()
+        .unwrap_or_else(|| cli.file.parent().unwrap_or(Path::new(".")).to_path_buf());
     let base_name = strip_extensions(&file_name);
-
-    let html_path = file_folder.join(format!("{}_pgx_fastqc.html", base_name));
 
     let mut values = runner::run(&config, cli.file, processers).expect("runner");
     let basic_statistics = values
@@ -233,13 +252,35 @@ fn main() {
         module.calc(&limits).expect("calc");
     }
 
+    let html_path = output_dir.join(format!("{}_pgx_fastqc.html", base_name));
     let html_content =
-        report::html::generate_html_report(&modules, &file_name).expect("generate report");
-    std::fs::write(&html_path, &html_content).expect("write report");
+        report::html::generate_html_report(&modules, &file_name).expect("generate html content");
+    std::fs::write(&html_path, &html_content).expect("write html report");
+
+    let zip_path = output_dir.join(format!("{}_pgx_fastqc.zip", base_name));
+    let file = std::fs::File::create(zip_path).expect("zip file");
+    let mut zip = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let folder = format!("{}_fastqc", base_name);
+    zip.add_directory(format!("{}/", folder), options)
+        .expect("add zip directory");
+
+    // summary.txt
+    // summary.txt is written during startDocument(), before module content
+    zip.start_file(format!("{}/summary.txt", folder), options)
+        .expect("start summary file");
+    report::text::write_summary(&modules, &file_name, &mut zip).expect("write summary file");
+
+    // fastqc_data.txt
+    zip.start_file(format!("{}/fastqc_data.txt", folder), options)
+        .expect("start fastqc_data file");
+    report::text::write_fastqc_data(&modules, &mut zip).expect("write fastqc_data file");
+
+    zip.finish().expect("finish zip");
 
     let duration = start.elapsed();
     let total_secs = duration.as_secs();
     let minutes = total_secs / 60;
     let seconds = total_secs % 60;
-    println!("elapsed time: {:02}:{:02}", minutes, seconds);
+    log::info!("elapsed time: {:02}:{:02}", minutes, seconds);
 }

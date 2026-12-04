@@ -4,6 +4,7 @@
 use super::super::super::sequence::{Process, Sequence, phred};
 use super::super::base_group::BaseGroup;
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::quality_count::{self, QualityCount};
 use super::super::report::charts::tile_graph::{TileGraphData, render_tile_graph};
 use super::QCModule;
@@ -184,6 +185,30 @@ impl QCModule for PerTileQualityScores {
         });
 
         Some(("Per tile sequence quality", svg))
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let data = match &self.data {
+            Some(d) => d,
+            None => return Ok(()),
+        };
+
+        // Header and format match Java's makeReport
+        writeln!(writer, "#Tile\tBase\tMean")?;
+
+        for (t, &tile) in data.tiles.iter().enumerate() {
+            for i in 0..data.means[t].len() {
+                writeln!(
+                    writer,
+                    "{}\t{}\t{}",
+                    tile,
+                    data.x_labels[i],
+                    java_format_double(data.means[t][i]),
+                )?;
+            }
+        }
+
+        Ok(())
     }
 }
 

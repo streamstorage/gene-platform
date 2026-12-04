@@ -32,7 +32,7 @@ impl QualityCount {
             // slot so a corrupt quality char doesn't abort the run.
             idx = self.actual_counts.len() - 1;
             log::warn!(
-                "Warning: quality character '{}' (ASCII {}) exceeds maximum {}; clamping",
+                "Quality character '{}' (ASCII {}) exceeds maximum {}; clamping",
                 quality_char as char,
                 quality_char,
                 idx

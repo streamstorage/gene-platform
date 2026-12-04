@@ -1,5 +1,6 @@
 use super::super::super::sequence::{Process, Sequence, phred};
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::report::charts::CHART_WIDTH;
 use super::super::report::charts::line_graph::{LineGraphData, render_line_graph};
 use super::QCModule;
@@ -160,6 +161,27 @@ impl QCModule for QualityScores {
 
         Some(("Per Sequence quality graph", svg))
     }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let data = match &self.data {
+            Some(d) => d,
+            None => return Ok(()),
+        };
+
+        // Header format matches Java's makeReport
+        writeln!(writer, "#Quality\tCount")?;
+
+        for i in 0..data.x_categories.len() {
+            writeln!(
+                writer,
+                "{}\t{}",
+                data.x_categories[i],
+                java_format_double(data.quality_distribution[i]),
+            )?;
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Clone, Default)]
@@ -205,7 +227,7 @@ impl Process for PerSequenceQualityScores {
             let slot = (average_quality as usize).min(MAX_QUALITY_SCORE - 1);
             if slot != average_quality as usize {
                 log::warn!(
-                    "Warning: mean quality {} exceeds maximum {}; clamping",
+                    "Mean quality {} exceeds maximum {}; clamping",
                     average_quality,
                     MAX_QUALITY_SCORE - 1
                 );

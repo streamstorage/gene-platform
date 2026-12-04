@@ -6,6 +6,7 @@ use super::super::super::sequence::{
 };
 use super::QCModule;
 use std::fmt::Write;
+use std::io;
 
 /// The raw accumulated counters behind the Basic Statistics table.
 ///
@@ -219,6 +220,12 @@ impl QCModule for StatisticsCounters {
         }
 
         Some(writer)
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let content = self.content_table().unwrap();
+        write!(writer, "{}", content)?;
+        Ok(())
     }
 }
 

@@ -1,4 +1,5 @@
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::java_hashmap;
 use super::super::report::charts::CHART_WIDTH;
 use super::super::report::charts::line_graph::{LineGraphData, render_line_graph};
@@ -223,5 +224,34 @@ impl QCModule for DuplicationLevel {
         });
 
         Some(("Duplication level graph", svg))
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let computed = self.computed.as_ref().unwrap();
+
+        // First line is the total deduplicated percentage
+        writeln!(
+            writer,
+            "#Total Deduplicated Percentage\t{}",
+            java_format_double(computed.percent_different_seqs)
+        )?;
+        // Header for the duplication level data
+        writeln!(writer, "#Duplication Level\tPercentage of total")?;
+
+        // Iterate labels and percentages together
+        for (i, (label_str, tp)) in LABELS
+            .iter()
+            .zip(computed.total_percentages.iter())
+            .enumerate()
+        {
+            let label = if i == 15 {
+                format!("{}+", label_str)
+            } else {
+                label_str.to_string()
+            };
+            writeln!(writer, "{}\t{}", label, java_format_double(*tp))?;
+        }
+
+        Ok(())
     }
 }

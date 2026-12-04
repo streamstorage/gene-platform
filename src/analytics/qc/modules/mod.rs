@@ -20,6 +20,17 @@ pub enum ModuleStatus {
     Fail,
 }
 
+impl std::fmt::Display for ModuleStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // These exact strings appear in the text report summary section
+        match self {
+            ModuleStatus::Pass => write!(f, "PASS"),
+            ModuleStatus::Warn => write!(f, "WARN"),
+            ModuleStatus::Fail => write!(f, "FAIL"),
+        }
+    }
+}
+
 pub trait QCModule {
     /// The display name of this module as shown in the report.
     fn name(&self) -> &str;
@@ -60,4 +71,7 @@ pub trait QCModule {
     fn content_table(&self) -> Option<String> {
         None
     }
+
+    /// Write this module's section to the text report.
+    fn write_text_report(&self, writer: &mut dyn std::io::Write) -> std::io::Result<()>;
 }

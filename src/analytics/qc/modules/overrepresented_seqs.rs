@@ -372,6 +372,37 @@ impl QCModule for OverRepresentedData {
 
         Some(writer)
     }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let seqs = self.computed.as_ref().unwrap().keepers.clone();
+
+        // When there are no overrepresented sequences, Java writes nothing
+        // to the data section (no header, no rows). The header is only output when
+        // writeTable() is called, which is skipped when overrepresntedSeqs.length == 0.
+        if seqs.is_empty() {
+            return Ok(());
+        }
+
+        writeln!(writer, "#Sequence\tCount\tPercentage\tPossible Source")?;
+        for s in seqs {
+            let source = match &s.contaminant_hit {
+                Some(hit) => hit.to_string(),
+                None => "No Hit".to_string(),
+            };
+            // JAVA COMPAT: Math.round(p * 100.0) / 100.0, then Double.toString(),
+            // so "0.5" not "0.50". f64::round matches Math.round for positives.
+            writeln!(
+                writer,
+                "{}\t{}\t{}\t{}",
+                s.seq,
+                s.count,
+                java_format_double((s.percentage * 100.0).round() / 100.0),
+                source
+            )?;
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Clone)]

@@ -1,6 +1,7 @@
 use super::super::super::sequence::{Process, Sequence, phred};
 use super::super::base_group::BaseGroup;
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::quality_count::{QualityCount, calculate_offsets};
 use super::super::report::charts::quality_boxplot::{QualityBoxPlotData, render_quality_boxplot};
 use super::super::report::charts::scaled_chart_width;
@@ -211,6 +212,34 @@ impl QCModule for PerBaseQualityCounts {
         });
 
         Some(("Per base quality graph", svg))
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let data = self.calc_data.clone().unwrap();
+
+        // Header matches Java's makeReport output exactly
+        writeln!(
+            writer,
+            "#Base\tMean\tMedian\tLower Quartile\tUpper Quartile\t10th Percentile\t90th Percentile"
+        )?;
+
+        for i in 0..data.means.len() {
+            // Java uses StringBuffer.append(double) which calls
+            // Double.toString(double) for each value
+            writeln!(
+                writer,
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                data.x_labels[i],
+                java_format_double(data.means[i]),
+                java_format_double(data.medians[i]),
+                java_format_double(data.lower_quartile[i]),
+                java_format_double(data.upper_quartile[i]),
+                java_format_double(data.lowest[i]),
+                java_format_double(data.highest[i]),
+            )?;
+        }
+
+        Ok(())
     }
 }
 

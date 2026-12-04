@@ -1,6 +1,7 @@
 use super::super::super::sequence::{BASE_INDEX, IDX_A, IDX_C, IDX_G, IDX_T, Process, Sequence};
 use super::super::base_group::BaseGroup;
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::report::charts::line_graph::{LineGraphData, render_line_graph};
 use super::super::report::charts::scaled_chart_width;
 use super::QCModule;
@@ -152,6 +153,28 @@ impl QCModule for SequenceContent {
             title: "Sequence content across all bases".to_string(),
         });
         Some(("Per base sequence content", svg))
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let data = self.data.clone().unwrap();
+
+        // Column order is G, A, T, C matching Java's makeReport
+        writeln!(writer, "#Base\tG\tA\tT\tC")?;
+
+        for i in 0..data.x_categories.len() {
+            // Java outputs percentages[3][i] (G), [2][i] (A), [0][i] (T), [1][i] (C)
+            writeln!(
+                writer,
+                "{}\t{}\t{}\t{}\t{}",
+                data.x_categories[i],
+                java_format_double(data.g_percent[i]),
+                java_format_double(data.a_percent[i]),
+                java_format_double(data.t_percent[i]),
+                java_format_double(data.c_percent[i]),
+            )?;
+        }
+
+        Ok(())
     }
 }
 

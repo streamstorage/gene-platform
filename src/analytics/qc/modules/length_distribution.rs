@@ -1,5 +1,6 @@
 use super::super::super::sequence::{Process, Sequence};
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::report::charts::line_graph::{LineGraphData, render_line_graph};
 use super::super::report::charts::scaled_chart_width;
 use super::QCModule;
@@ -204,6 +205,25 @@ impl QCModule for LengthDistribution {
         });
 
         Some(("Sequence length distribution", svg))
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        let computed = self.distribution.clone().unwrap();
+
+        writeln!(writer, "#Length\tCount")?;
+        for i in 0..computed.x_categories.len() {
+            // Skip empty padding bins at the start and end
+            if (i == 0 || i == computed.x_categories.len() - 1) && computed.graph_counts[i] == 0.0 {
+                continue;
+            }
+            writeln!(
+                writer,
+                "{}\t{}",
+                computed.x_categories[i],
+                java_format_double(computed.graph_counts[i])
+            )?;
+        }
+        Ok(())
     }
 }
 

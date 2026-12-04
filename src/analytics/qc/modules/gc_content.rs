@@ -1,5 +1,6 @@
 use super::super::super::sequence::{Process, Sequence, count_acgt};
 use super::super::config::{Limits, LimitsExt};
+use super::super::format::java_format_double;
 use super::super::report::charts::CHART_WIDTH;
 use super::super::report::charts::line_graph::{LineGraphData, render_line_graph};
 use super::QCModule;
@@ -249,6 +250,21 @@ impl QCModule for GCContent {
         });
 
         Some(("Per sequence GC content graph", svg))
+    }
+
+    fn write_text_report(&self, writer: &mut dyn io::Write) -> io::Result<()> {
+        // Header line with #GC Content\tCount
+        writeln!(writer, "#GC Content\tCount")?;
+        // Always output all 101 rows (0-100)
+        for i in 0..101 {
+            writeln!(
+                writer,
+                "{}\t{}",
+                i,
+                java_format_double(self.gc_distribution[i])
+            )?;
+        }
+        Ok(())
     }
 }
 

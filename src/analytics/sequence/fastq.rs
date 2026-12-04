@@ -1,5 +1,7 @@
 // FASTQ file reader
 // Corresponds to Sequence/FastQFile.java
+use rayon::ThreadPoolBuilder;
+use rayon::prelude::*;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek};
 use std::path::Path;
@@ -264,9 +266,11 @@ impl FastqFile {
         let fqs = match compression {
             "gz" => {
                 if let Some(index_file) = index_file {
+                    let start = std::time::Instant::now();
                     let mut reader = BufReader::with_capacity(4 * 1024 * 1024, index_file);
                     let index = rapidgzip_core::DeflateIndex::read_native(&mut reader)
                         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+
                     if let Some(decompress_threads) = config.decompress_threads {
                         let gz = open_rapidgzip(file, Some(index), None, decompress_threads)?;
                         let mut fq = Self {
@@ -283,6 +287,10 @@ impl FastqFile {
                         };
                         // Prime the look-ahead buffer by reading the first record.
                         fq.read_next()?;
+
+                        let duration = start.elapsed();
+                        let total_secs = duration.as_secs();
+                        log::info!("Index seeking took {} seconds", total_secs);
                         vec![fq]
                     } else {
                         let section_count = if config.parallel_process {
@@ -297,37 +305,94 @@ impl FastqFile {
                                 "Invalid index file",
                             ));
                         }
-                        let mut fqs = Vec::new();
-                        let mut offset = 0u64;
-                        for i in 1..=section_count {
-                            // use div_ceil to cover all the lines
-                            let lines = total_lines.div_ceil(section_count as u64) * (i as u64);
-                            let reminder = (-(lines as i64)) % 4;
-                            let lines = (lines as i64 + reminder) as u64;
+                        let pool = ThreadPoolBuilder::new()
+                            .num_threads(section_count.min(config.threads))
+                            .build()
+                            .map_err(|e| {
+                                io::Error::other(format!("Failed to create thread pool: {}", e))
+                            })?;
 
-                            let gz = open_rapidgzip(
-                                file.try_clone()?,
-                                Some(index.clone()),
-                                Some(offset),
-                                0,
-                            )?;
-                            let mut fq = Self {
-                                reader: FastqReader::Gzip(
-                                    Box::new(BufReader::with_capacity(READ_BUFFER, gz.reader)),
-                                    gz.progress,
-                                ),
-                                name: name.clone(),
-                                file_size,
-                                background_threads: gz.background_threads,
-                                next_sequence: None,
-                                line_number: 0,
-                                end_line: lines - offset,
-                            };
-                            offset = lines;
-                            // Prime the look-ahead buffer by reading the first record.
-                            fq.read_next()?;
-                            fqs.push(fq);
-                        }
+                        let threads: Vec<usize> = (1..=section_count).collect();
+                        let fqs: io::Result<Vec<Self>> = pool.install(|| {
+                            threads
+                                .par_iter()
+                                .map(|i| {
+                                    let lines = total_lines.div_ceil(section_count as u64)
+                                        * ((*i - 1) as u64);
+                                    let reminder = (-(lines as i64)) % 4;
+                                    let offset = (lines as i64 + reminder) as u64;
+
+                                    // use div_ceil to cover all the lines
+                                    let lines =
+                                        total_lines.div_ceil(section_count as u64) * (*i as u64);
+                                    let reminder = (-(lines as i64)) % 4;
+                                    let lines = (lines as i64 + reminder) as u64;
+
+                                    let gz = open_rapidgzip(
+                                        file.try_clone()?,
+                                        Some(index.clone()),
+                                        Some(offset),
+                                        0,
+                                    )?;
+                                    let mut fq = Self {
+                                        reader: FastqReader::Gzip(
+                                            Box::new(BufReader::with_capacity(
+                                                READ_BUFFER,
+                                                gz.reader,
+                                            )),
+                                            gz.progress,
+                                        ),
+                                        name: name.clone(),
+                                        file_size,
+                                        background_threads: gz.background_threads,
+                                        next_sequence: None,
+                                        line_number: 0,
+                                        end_line: lines - offset,
+                                    };
+                                    // Prime the look-ahead buffer by reading the first record.
+                                    fq.read_next()?;
+
+                                    Ok(fq)
+                                })
+                                .collect()
+                        });
+                        let fqs = fqs?;
+
+                        // let mut fqs = Vec::new();
+                        // let mut offset = 0u64;
+                        // for i in 1..=section_count {
+                        //     // use div_ceil to cover all the lines
+                        //     let lines = total_lines.div_ceil(section_count as u64) * (i as u64);
+                        //     let reminder = (-(lines as i64)) % 4;
+                        //     let lines = (lines as i64 + reminder) as u64;
+
+                        //     let gz = open_rapidgzip(
+                        //         file.try_clone()?,
+                        //         Some(index.clone()),
+                        //         Some(offset),
+                        //         0,
+                        //     )?;
+                        //     let mut fq = Self {
+                        //         reader: FastqReader::Gzip(
+                        //             Box::new(BufReader::with_capacity(READ_BUFFER, gz.reader)),
+                        //             gz.progress,
+                        //         ),
+                        //         name: name.clone(),
+                        //         file_size,
+                        //         background_threads: gz.background_threads,
+                        //         next_sequence: None,
+                        //         line_number: 0,
+                        //         end_line: lines - offset,
+                        //     };
+                        //     offset = lines;
+                        //     // Prime the look-ahead buffer by reading the first record.
+                        //     fq.read_next()?;
+                        //     fqs.push(fq);
+                        // }
+
+                        let duration = start.elapsed();
+                        let total_secs = duration.as_secs();
+                        log::info!("Index seek took {} seconds", total_secs);
                         fqs
                     }
                 } else {

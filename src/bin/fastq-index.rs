@@ -53,7 +53,7 @@ fn main() -> io::Result<()> {
         let folder = cli
             .file
             .parent()
-            .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "Invalid input file folder"))?;
+            .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "Invalid parent folder"))?;
         let mut index_file_name = std::ffi::OsString::new();
         index_file_name.push(name);
         index_file_name.push(".rgzidx");

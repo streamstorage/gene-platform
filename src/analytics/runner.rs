@@ -124,9 +124,9 @@ fn process_sequences_parallel(
     processers: Vec<Box<dyn ErasedProcess>>,
 ) -> io::Result<Vec<Box<dyn ProcessedValue>>> {
     if seq_files.len() == 1 && !parallel_process {
-        let num_workers = (num_processors - 1).max(processers.len());
+        let num_workers = (num_processors - 1).min(processers.len());
         log::info!(
-            "Process the whole sequence file by devide processers into groups: {}",
+            "Process the whole sequence file by deviding processers into groups: {}",
             num_workers
         );
 

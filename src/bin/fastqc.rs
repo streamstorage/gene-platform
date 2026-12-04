@@ -63,11 +63,11 @@ struct Cli {
     #[arg(short, long, value_name = "FILE")]
     limits: Option<PathBuf>,
 
-    /// Specify the gzip index file
+    /// Specify the gzip index file. By default, it would be set to .fastq.rgzidx if it exists.
     #[arg(short, long, value_name = "FILE")]
     index_file: Option<PathBuf>,
 
-    /// Input file (one FastQ, or FastQ.gz file).
+    /// Input file (one fastq, or fastq.gz file).
     #[arg(required = true)]
     file: PathBuf,
 }
@@ -83,7 +83,7 @@ fn parse_threads(value: &str) -> Result<usize, String> {
 fn main() {
     env_logger::init_from_env(env_logger::Env::new().default_filter_or("info"));
 
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
 
     let total_threads = cli.threads.unwrap_or_else(available_parallelism).max(1);
 
@@ -110,6 +110,20 @@ fn main() {
         return;
     }
 
+    if cli.index_file.is_none() {
+        let name = cli.file.file_stem().expect("file stem");
+        let folder = cli.file.parent().expect("parent folder");
+        let mut index_file_name = std::ffi::OsString::new();
+        index_file_name.push(name);
+        index_file_name.push(".rgzidx");
+        let index_file = folder.join(index_file_name);
+        let path = Path::new(&index_file);
+        if path.is_file() {
+            log::info!("Found gzip index file: {}", path.to_string_lossy());
+            cli.index_file = Some(index_file);
+        }
+    }
+
     let config = Config {
         threads: total_threads,
         decompress_threads: cli.decompress_threads,
@@ -130,7 +144,7 @@ fn main() {
     let output_dir = cli
         .outdir
         .clone()
-        .unwrap_or_else(|| cli.file.parent().unwrap_or(Path::new(".")).to_path_buf());
+        .unwrap_or_else(|| cli.file.parent().expect("parent folder").to_path_buf());
     let base_name = strip_extensions(&file_name);
 
     let start = Instant::now();

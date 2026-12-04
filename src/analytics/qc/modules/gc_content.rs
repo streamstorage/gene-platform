@@ -103,7 +103,7 @@ impl std::ops::Add for GCContent {
 
 impl QCModule for GCContent {
     fn name(&self) -> &str {
-        "Per sequence GC contents"
+        "Per sequence GC content"
     }
 
     fn calc(&mut self, limits: &Limits) -> io::Result<()> {

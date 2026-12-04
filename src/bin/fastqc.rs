@@ -118,12 +118,27 @@ fn main() {
         index_file: cli.index_file,
     };
 
-    let start = Instant::now();
-
     let adapters = load_adapters(cli.adapters).expect("adapters");
     let contaminants = load_contaminants(cli.contaminants).expect("contaminants");
+
+    let file_name = cli
+        .file
+        .file_name()
+        .expect("file name")
+        .to_string_lossy()
+        .into_owned();
+    let output_dir = cli
+        .outdir
+        .clone()
+        .unwrap_or_else(|| cli.file.parent().unwrap_or(Path::new(".")).to_path_buf());
+    let base_name = strip_extensions(&file_name);
+
+    let start = Instant::now();
+
     let processers = vec![
-        erase_process(Box::new(modules::basic_stats::BasicStatistics::default())
+        erase_process(Box::new(modules::basic_stats::BasicStatistics::new(
+            file_name.clone(),
+        ))
             as Box<dyn Process<Value = modules::basic_stats::StatisticsCounters>>),
         erase_process(
             Box::new(modules::per_base_quality::PerBaseSequenceQuality::default())
@@ -165,18 +180,6 @@ fn main() {
                 as Box<dyn Process<Value = modules::adapter_content::AdapterContentData>>,
         ),
     ];
-
-    let file_name = cli
-        .file
-        .file_name()
-        .expect("file name")
-        .to_string_lossy()
-        .into_owned();
-    let output_dir = cli
-        .outdir
-        .clone()
-        .unwrap_or_else(|| cli.file.parent().unwrap_or(Path::new(".")).to_path_buf());
-    let base_name = strip_extensions(&file_name);
 
     let mut values = runner::run(&config, cli.file, processers).expect("runner");
     let basic_statistics = values
@@ -252,6 +255,12 @@ fn main() {
         module.calc(&limits).expect("calc");
     }
 
+    let duration = start.elapsed();
+    let total_secs = duration.as_secs();
+    let minutes = total_secs / 60;
+    let seconds = total_secs % 60;
+    println!("elapsed time: {:02}:{:02}", minutes, seconds);
+
     let html_path = output_dir.join(format!("{}_pgx_fastqc.html", base_name));
     let html_content =
         report::html::generate_html_report(&modules, &file_name).expect("generate html content");
@@ -277,10 +286,4 @@ fn main() {
     report::text::write_fastqc_data(&modules, &mut zip).expect("write fastqc_data file");
 
     zip.finish().expect("finish zip");
-
-    let duration = start.elapsed();
-    let total_secs = duration.as_secs();
-    let minutes = total_secs / 60;
-    let seconds = total_secs % 60;
-    log::info!("elapsed time: {:02}:{:02}", minutes, seconds);
 }

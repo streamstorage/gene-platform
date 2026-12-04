@@ -29,6 +29,7 @@ pub struct StatisticsCounters {
     t_count: u64,
     lowest_char: u16,
     length_counts: Vec<u64>,
+    file_name: String,
 }
 
 /// Spelled out rather than derived: `lowest_char` starts at a sentinel above
@@ -36,8 +37,8 @@ pub struct StatisticsCounters {
 /// the counters can never legitimately reach — and one whose `rows()` reports
 /// a bogus encoding. This is the only constructor, so there is nowhere for that
 /// state to come from.
-impl Default for StatisticsCounters {
-    fn default() -> Self {
+impl StatisticsCounters {
+    fn new(file_name: String) -> Self {
         Self {
             actual_count: 0,
             min_length: usize::MAX,
@@ -49,6 +50,7 @@ impl Default for StatisticsCounters {
             t_count: 0,
             lowest_char: phred::NO_QUALITY_SEEN,
             length_counts: Vec::new(),
+            file_name,
         }
     }
 }
@@ -56,7 +58,8 @@ impl Default for StatisticsCounters {
 impl StatisticsCounters {
     /// The measures reported, in report order, minus the leading "Filename"
     /// row. [`Self::rows`] returns a value for each of these, in this order.
-    pub const MEASURES: [&'static str; 8] = [
+    pub const MEASURES: [&'static str; 9] = [
+        "Filename",
         "File type",
         "Encoding",
         "Total Sequences",
@@ -93,6 +96,7 @@ impl StatisticsCounters {
             .unwrap_or(0);
 
         let values = [
+            self.file_name.to_owned(),
             "Conventional base calls".to_string(),
             encoding,
             self.actual_count.to_string(),
@@ -192,6 +196,7 @@ impl std::ops::Add for StatisticsCounters {
             t_count: self.t_count + rhs.t_count,
             lowest_char: self.lowest_char.min(rhs.lowest_char),
             length_counts: longer,
+            file_name: self.file_name,
         }
     }
 }
@@ -229,9 +234,17 @@ impl QCModule for StatisticsCounters {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct BasicStatistics {
     counters: StatisticsCounters,
+}
+
+impl BasicStatistics {
+    pub fn new(file_name: String) -> Self {
+        Self {
+            counters: StatisticsCounters::new(file_name),
+        }
+    }
 }
 
 impl Process for BasicStatistics {

@@ -45,12 +45,6 @@ impl std::ops::Add for NContent {
     }
 }
 
-impl std::fmt::Display for NContent {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.n_counts.len())
-    }
-}
-
 impl QCModule for NContent {
     fn name(&self) -> &str {
         "Per base N content"
@@ -134,6 +128,10 @@ impl Process for PerBaseNContent {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        8
     }
 
     fn process(&mut self, sequence: &Sequence) {

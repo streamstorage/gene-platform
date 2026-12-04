@@ -36,12 +36,6 @@ impl std::ops::Add for SequenceContent {
     }
 }
 
-impl std::fmt::Display for SequenceContent {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.counts.len())
-    }
-}
-
 impl QCModule for SequenceContent {
     fn name(&self) -> &str {
         "Per base sequence content"
@@ -171,6 +165,10 @@ impl Process for PerBaseSequenceContent {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        9
     }
 
     fn process(&mut self, sequence: &Sequence) {

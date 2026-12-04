@@ -53,26 +53,6 @@ impl std::ops::Add for QualityScores {
     }
 }
 
-impl std::fmt::Display for QualityScores {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        if !self.has_data {
-            write!(f, "{}-{}", 0, 0)
-        } else {
-            let mut range_start: Option<usize> = None;
-            let mut range_end: usize = 0;
-            for i in 0..MAX_QUALITY_SCORE {
-                if self.average_score_counts[i] > 0 {
-                    if range_start.is_none() {
-                        range_start = Some(i);
-                    }
-                    range_end = i;
-                }
-            }
-            write!(f, "{}-{}", range_start.unwrap_or(0), range_end)
-        }
-    }
-}
-
 impl QCModule for QualityScores {
     fn name(&self) -> &str {
         "Per sequence quality scores"
@@ -192,6 +172,10 @@ impl Process for PerSequenceQualityScores {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        1
     }
 
     fn process(&mut self, sequence: &Sequence) {

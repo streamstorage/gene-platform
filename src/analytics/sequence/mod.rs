@@ -59,17 +59,6 @@ pub trait SequenceFile: Send {
     /// The display name of this file (typically the filename).
     fn name(&self) -> &str;
 
-    /// The quality encoding of this file, if the format specifies it.
-    ///
-    /// FASTQ carries no encoding information, so the default is `None` and
-    /// the encoding is inferred downstream from the lowest observed quality
-    /// character. BAM/SAM override this: their quality data is Phred+33 by
-    /// construction, so inference would be guessing at a known answer (and
-    /// guesses wrong when no base is below Q31).
-    fn known_phred_encoding(&self) -> Option<phred::PhredEncoding> {
-        None
-    }
-
     /// Estimated percentage complete (0.0 - 100.0), for progress display.
     fn percent_complete(&self) -> f64;
 
@@ -82,17 +71,28 @@ pub trait SequenceFile: Send {
 }
 
 pub trait Process: Send + Sync {
-    type Value: std::ops::Add<Output = Self::Value> + Send + std::fmt::Display + 'static;
+    type Value: std::ops::Add<Output = Self::Value> + Send + 'static;
 
-    fn ref_into(&self) -> Self::Value;
+    /// A rough, static hint of this module's per-sequence processing cost
+    /// relative to the other modules. It is used *only* to balance the modules
+    /// across worker threads in the parallel analysis pipeline, so that the few
+    /// expensive modules don't pile onto one thread. The values are approximate
+    /// and never affect results — a wrong hint only costs a little parallel
+    /// efficiency, never correctness. Keep them in proportion to a profile of
+    /// the default modules on short reads; the default suits a near-free module.
+    fn cost_hint(&self) -> u32 {
+        1
+    }
 
     /// Process a single sequence record, accumulating statistics.
     fn process(&mut self, sequence: &Sequence);
 
+    fn ref_into(&self) -> Self::Value;
+
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>>;
 }
 
-pub trait ProcessedValue: std::fmt::Display + Send {
+pub trait ProcessedValue: Send {
     fn add(
         self: Box<Self>,
         rhs: Box<dyn ProcessedValue>,
@@ -103,7 +103,7 @@ pub trait ProcessedValue: std::fmt::Display + Send {
 
 impl<T> ProcessedValue for T
 where
-    T: std::ops::Add<Output = T> + Send + std::fmt::Display + 'static,
+    T: std::ops::Add<Output = T> + Send + 'static,
 {
     fn add(
         self: Box<Self>,
@@ -124,6 +124,8 @@ where
 }
 
 pub trait ErasedProcess: Send + Sync {
+    fn cost_hint(&self) -> u32;
+
     fn process(&mut self, sequence: &Sequence);
 
     fn ref_into(&self) -> Box<dyn ProcessedValue>;
@@ -137,14 +139,16 @@ impl Clone for Box<dyn ErasedProcess> {
     }
 }
 
-struct ProcessAdapter<T: std::ops::Add<Output = T> + Send + std::fmt::Display + 'static>(
-    Box<dyn Process<Value = T>>,
-);
+struct ProcessAdapter<T: std::ops::Add<Output = T> + Send + 'static>(Box<dyn Process<Value = T>>);
 
 impl<T> ErasedProcess for ProcessAdapter<T>
 where
-    T: std::ops::Add<Output = T> + Send + std::fmt::Display + 'static,
+    T: std::ops::Add<Output = T> + Send + 'static,
 {
+    fn cost_hint(&self) -> u32 {
+        self.0.cost_hint()
+    }
+
     fn process(&mut self, sequence: &Sequence) {
         self.0.process(sequence);
     }
@@ -160,14 +164,12 @@ where
 
 pub fn erase_process<T>(process: Box<dyn Process<Value = T>>) -> Box<dyn ErasedProcess>
 where
-    T: std::ops::Add<Output = T> + Send + std::fmt::Display + 'static,
+    T: std::ops::Add<Output = T> + Send + 'static,
 {
     Box::new(ProcessAdapter(process))
 }
 
-impl<T: std::ops::Add<Output = T> + Send + std::fmt::Display + 'static> Clone
-    for Box<dyn Process<Value = T>>
-{
+impl<T: std::ops::Add<Output = T> + Send + 'static> Clone for Box<dyn Process<Value = T>> {
     fn clone(&self) -> Box<dyn Process<Value = T>> {
         (**self).clone_box()
     }

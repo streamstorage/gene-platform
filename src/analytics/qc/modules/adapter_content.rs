@@ -205,12 +205,6 @@ impl std::ops::Add for AdapterContentData {
     }
 }
 
-impl std::fmt::Display for AdapterContentData {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.total_count)
-    }
-}
-
 impl QCModule for AdapterContentData {
     fn name(&self) -> &str {
         "Adapter Content"
@@ -335,6 +329,10 @@ impl Process for AdapterContent {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        9
     }
 
     fn process(&mut self, sequence: &Sequence) {

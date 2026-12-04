@@ -18,9 +18,13 @@ struct Cli {
 
     /// Background gzip decoders for .fastq.gz file. If no the index file specified,
     /// it will be 1 by default, 0 decodes on the reading thread.
-    /// If index file is specified, it is better to leave this unset.
+    /// If index file is specified, setting this value would make only one file reader.
     #[arg(long = "decompress-threads", value_name = "N")]
     decompress_threads: Option<usize>,
+
+    /// Specifies processers and file readers ratio
+    #[arg(short, long, value_name = "BOOL", default_value = "false")]
+    parallel_process: bool,
 
     /// Specifies processers and file readers ratio
     #[arg(short, long, value_name = "N", default_value = "1.0")]
@@ -91,6 +95,7 @@ fn main() {
     let config = Config {
         threads: total_threads,
         decompress_threads: cli.decompress_threads,
+        parallel_process: cli.parallel_process,
         ratio: cli.ratio,
         index_file: cli.index_file,
     };

@@ -32,20 +32,6 @@ impl std::ops::Add for PerBaseQualityCounts {
     }
 }
 
-impl std::fmt::Display for PerBaseQualityCounts {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(
-            f,
-            "{}",
-            if self.quality_counts.is_empty() {
-                0
-            } else {
-                self.quality_counts[0].get_total_count()
-            }
-        )
-    }
-}
-
 impl PerBaseQualityCounts {
     /// Replicates `getPercentile(int minbp, int maxbp, int offset, int percentile)`.
     /// Only includes positions with >100 total counts.
@@ -238,6 +224,10 @@ impl Process for PerBaseSequenceQuality {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        10
     }
 
     fn process(&mut self, sequence: &Sequence) {

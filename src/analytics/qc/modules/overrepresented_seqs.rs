@@ -58,12 +58,6 @@ impl std::ops::Add for OverRepresentedData {
     }
 }
 
-impl std::fmt::Display for OverRepresentedData {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "not yet implemented")
-    }
-}
-
 /// Result of contaminant matching for an overrepresented sequence.
 #[derive(Clone)]
 struct ContaminantHit {
@@ -405,6 +399,10 @@ impl Process for OverrepresentedSequences {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        4
     }
 
     fn process(&mut self, sequence: &Sequence) {

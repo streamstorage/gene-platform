@@ -32,12 +32,6 @@ impl std::ops::Add for LengthDistribution {
     }
 }
 
-impl std::fmt::Display for LengthDistribution {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.length_counts.len())
-    }
-}
-
 impl LengthDistribution {
     /// Find interval and starting point for binning sequence lengths.
     /// Replicates getSizeDistribution() from SequenceLengthDistribution.java.

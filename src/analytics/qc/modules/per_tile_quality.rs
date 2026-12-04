@@ -51,12 +51,6 @@ impl std::ops::Add for PerTileQualityScores {
     }
 }
 
-impl std::fmt::Display for PerTileQualityScores {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.current_length)
-    }
-}
-
 impl PerTileQualityScores {
     /// Replicates `getMean(int tile, int minbp, int maxbp, int offset)`.
     fn get_mean(&self, tile: i32, min_base: usize, max_base: usize, offset: u8) -> f64 {
@@ -218,6 +212,10 @@ impl Process for PerTileSequenceQuality {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        1
     }
 
     fn process(&mut self, sequence: &Sequence) {

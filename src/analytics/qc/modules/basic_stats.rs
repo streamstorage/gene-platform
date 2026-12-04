@@ -195,12 +195,6 @@ impl std::ops::Add for StatisticsCounters {
     }
 }
 
-impl std::fmt::Display for StatisticsCounters {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{:?}", self.rows())
-    }
-}
-
 impl QCModule for StatisticsCounters {
     fn name(&self) -> &str {
         "Basic Statistics"
@@ -238,6 +232,10 @@ impl Process for BasicStatistics {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        2
     }
 
     fn process(&mut self, sequence: &Sequence) {

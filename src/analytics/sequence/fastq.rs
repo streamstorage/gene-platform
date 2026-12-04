@@ -263,8 +263,9 @@ impl FastqFile {
 
         let fqs = match compression {
             "gz" => {
-                if let Some(mut index_file) = index_file {
-                    let index = rapidgzip_core::DeflateIndex::read_native(&mut index_file)
+                if let Some(index_file) = index_file {
+                    let mut reader = BufReader::with_capacity(4 * 1024 * 1024, index_file);
+                    let index = rapidgzip_core::DeflateIndex::read_native(&mut reader)
                         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
                     if let Some(decompress_threads) = config.decompress_threads {
                         let gz = open_rapidgzip(file, Some(index), None, decompress_threads)?;
@@ -284,8 +285,11 @@ impl FastqFile {
                         fq.read_next()?;
                         vec![fq]
                     } else {
-                        let parallel =
-                            (config.threads as f64 / (config.ratio + 1.0)).round() as usize;
+                        let section_count = if config.parallel_process {
+                            (config.threads as f64 / (config.ratio + 1.0)).round() as usize
+                        } else {
+                            config.threads
+                        };
                         let total_lines = index.total_line_count().unwrap_or(0);
                         if total_lines == 0 || total_lines % 4 != 0 {
                             return Err(io::Error::new(
@@ -295,9 +299,9 @@ impl FastqFile {
                         }
                         let mut fqs = Vec::new();
                         let mut offset = 0u64;
-                        for i in 1..=parallel {
+                        for i in 1..=section_count {
                             // use div_ceil to cover all the lines
-                            let lines = total_lines.div_ceil(parallel as u64) * (i as u64);
+                            let lines = total_lines.div_ceil(section_count as u64) * (i as u64);
                             let reminder = (-(lines as i64)) % 4;
                             let lines = (lines as i64 + reminder) as u64;
 

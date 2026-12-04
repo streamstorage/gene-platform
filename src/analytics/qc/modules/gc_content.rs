@@ -100,12 +100,6 @@ impl std::ops::Add for GCContent {
     }
 }
 
-impl std::fmt::Display for GCContent {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "gc_distribution: {}", self.gc_distribution.len())
-    }
-}
-
 impl QCModule for GCContent {
     fn name(&self) -> &str {
         "Per sequence GC contents"
@@ -284,6 +278,10 @@ impl Process for PerSequenceGCContent {
 
     fn clone_box(&self) -> Box<dyn Process<Value = Self::Value>> {
         Box::new(self.clone())
+    }
+
+    fn cost_hint(&self) -> u32 {
+        2
     }
 
     fn process(&mut self, sequence: &Sequence) {
